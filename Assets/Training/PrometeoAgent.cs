@@ -23,6 +23,7 @@ public class PrometeoAgent : Agent
 
     private Transform currentTargetSpot;
     private float lastDistanceToTarget;
+    private float lastAngleToTarget;
 
     [Header("Environment")]
     private Vector3 startingPosition = new Vector3(6f, 0.5351701f, 4f);
@@ -70,6 +71,7 @@ public class PrometeoAgent : Agent
         if (currentTargetSpot != null)
         {
             lastDistanceToTarget = Vector3.Distance(transform.position, currentTargetSpot.position);
+            lastAngleToTarget = Vector3.Angle(transform.forward, currentTargetSpot.forward);
         }
 
         // Pick a random parking spot
@@ -143,6 +145,7 @@ public class PrometeoAgent : Agent
         if (currentTargetSpot != null)
         {
             float distanceToTarget = Vector3.Distance(transform.position, currentTargetSpot.position);
+            float angleToTarget = Vector3.Angle(transform.forward, currentTargetSpot.forward);
 
             // Small continuous penalty to encourage faster parking
             if (MaxStep > 0)
@@ -150,10 +153,14 @@ public class PrometeoAgent : Agent
                 AddReward(-1f / MaxStep);
             }
 
-            // --- POTENTIAL-BASED REWARD SHAPING ---
-            // Reward for moving closer to the target (positive if we moved closer, negative if we moved further away)
-            float distanceDelta = lastDistanceToTarget - distanceToTarget;
-            AddReward(distanceDelta * 0.1f); // e.g. moving 1 meter closer gives +0.1
+            // --- POTENTIAL-BASED REWARD SHAPING (EXPONENTIAL GRAVITY WELL) ---
+            // The reward multiplier gets exponentially larger the closer the car gets.
+            // Potential formula: 5.0 / (distance + 1.0)
+            float lastPotential = 5.0f / (lastDistanceToTarget + 1.0f);
+            float currentPotential = 5.0f / (distanceToTarget + 1.0f);
+            
+            float distanceReward = currentPotential - lastPotential;
+            AddReward(distanceReward);
 
             // --- VELOCITY VECTOR MATCHING ---
             // Explicitly reward the car for pointing its velocity directly at the target
@@ -166,12 +173,21 @@ public class PrometeoAgent : Agent
                 AddReward(velocityAlignment * 0.005f);
             }
 
+            // --- ANGLE REWARD SHAPING ---
+            // Only reward for aligning the angle if the car is relatively close to the spot
+            if (distanceToTarget < 5.0f)
+            {
+                float angleDelta = lastAngleToTarget - angleToTarget;
+                AddReward(angleDelta * 0.005f); // Reward for aligning better
+            }
+
             // Save the current values for the next step calculation
             lastDistanceToTarget = distanceToTarget;
+            lastAngleToTarget = angleToTarget;
 
-            // Success Condition: The car is fully inside the parking spot and stopped
-            // We check only distance (< 1.5m) and velocity (< 0.5m/s).
-            if (distanceToTarget < 0.5f && carRigidbody.velocity.magnitude < 5f)
+            // Success Condition: The car is fully inside the parking spot, facing correctly, and stopped
+            bool isFacingRightWay = angleToTarget < 15f || angleToTarget > 165f;
+            if (distanceToTarget < 0.5f && isFacingRightWay && carRigidbody.velocity.magnitude < 5f)
             {
                 Debug.Log("Successfully Parked! Distance: " + distanceToTarget);
                 AddReward(10f);
