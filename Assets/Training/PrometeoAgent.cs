@@ -1,0 +1,213 @@
+using System.Collections;
+using System.Collections.Generic;
+using UnityEngine;
+using Unity.MLAgents;
+using Unity.MLAgents.Actuators;
+using Unity.MLAgents.Sensors;
+
+public class PrometeoAgent : Agent
+{
+    [Header("References")]
+    public PrometeoCarController carController;
+    private Rigidbody carRigidbody;
+
+    [Header("Parking Setup")]
+    [Tooltip("List of all valid parking spots in the scene. Provide empty GameObjects rotated to face the correct parking direction.")]
+    public Transform[] possibleParkingSpots;
+    
+    [Tooltip("List of all valid starting positions for the car. If empty, the car will spawn at its default location.")]
+    public Transform[] possibleSpawnPoints;
+
+    [Tooltip("The visual marker object to highlight the current random target spot.")]
+    public Transform targetIndicator;
+
+    private Transform currentTargetSpot;
+    private float lastDistanceToTarget;
+
+    [Header("Environment")]
+    private Vector3 startingPosition = new Vector3(6f, 0.5351701f, 4f);
+    private Quaternion startingRotation = Quaternion.Euler(0, 180, 0);
+
+    public override void Initialize()
+    {
+        carRigidbody = GetComponent<Rigidbody>();
+        if (carController == null)
+        {
+            carController = GetComponent<PrometeoCarController>();
+        }
+        
+        // Ensure the Prometeo controller is set to AI controls
+        if (carController != null)
+        {
+            carController.useAIControls = true;
+        }
+    }
+
+    public override void OnEpisodeBegin()
+    {
+        // Reset car physics
+        if (carRigidbody != null)
+        {
+            carRigidbody.velocity = Vector3.zero;
+            carRigidbody.angularVelocity = Vector3.zero;
+        }
+
+        // Pick a random spawn point from the array
+        if (possibleSpawnPoints != null && possibleSpawnPoints.Length > 0)
+        {
+            Transform spawn = possibleSpawnPoints[Random.Range(0, possibleSpawnPoints.Length)];
+            transform.position = spawn.position;
+            transform.rotation = spawn.rotation;
+        }
+        else
+        {
+            // Reset to default
+            transform.localPosition = startingPosition;
+            transform.localRotation = startingRotation;
+        }
+
+        // Initialize tracking variables for reward shaping
+        if (currentTargetSpot != null)
+        {
+            lastDistanceToTarget = Vector3.Distance(transform.position, currentTargetSpot.position);
+        }
+
+        // Pick a random parking spot
+        if (possibleParkingSpots != null && possibleParkingSpots.Length > 0)
+        {
+            int randomIndex = Random.Range(0, possibleParkingSpots.Length);
+            currentTargetSpot = possibleParkingSpots[randomIndex];
+
+            // Move the visual indicator to the target spot
+            if (targetIndicator != null)
+            {
+                targetIndicator.position = currentTargetSpot.position;
+                targetIndicator.rotation = currentTargetSpot.rotation;
+            }
+        }
+    }
+
+    public override void CollectObservations(VectorSensor sensor)
+    {
+        // RELATIVE OBSERVATIONS (Massively improves learning speed)
+
+        if (currentTargetSpot != null)
+        {
+            // 1. Where is the target relative to the car? (3 observations)
+            // Example: (5, 0, 10) means 5m to the right, and 10m ahead.
+            sensor.AddObservation(transform.InverseTransformPoint(currentTargetSpot.position));
+            
+            // 2. Which way is the parking lines pointing relative to the car? (3 observations)
+            sensor.AddObservation(transform.InverseTransformDirection(currentTargetSpot.forward));
+        }
+        else
+        {
+            sensor.AddObservation(Vector3.zero);
+            sensor.AddObservation(Vector3.forward);
+        }
+
+        if (carRigidbody != null)
+        {
+            // 3. Car's local velocity (3 observations)
+            // This tells the car if it is driving straight (Z) or drifting sideways (X)
+            sensor.AddObservation(transform.InverseTransformDirection(carRigidbody.velocity));
+            
+            // 4. Car's local spin/angular velocity (3 observations)
+            sensor.AddObservation(transform.InverseTransformDirection(carRigidbody.angularVelocity));
+        }
+        else
+        {
+            sensor.AddObservation(Vector3.zero);
+            sensor.AddObservation(Vector3.zero);
+        }
+
+        // Total: 12 observations (You MUST change Space Size to 12 in Behavior Parameters!)
+    }
+
+    public override void OnActionReceived(ActionBuffers actions)
+    {
+        var continuousActions = actions.ContinuousActions;
+        float actionThrottle = continuousActions[0]; // -1 to 1
+        float actionSteering = continuousActions[1]; // -1 to 1
+        float actionHandbrake = continuousActions[2]; // -1 to 1, we map to bool
+
+        // Pass actions to the car controller
+        if (carController != null)
+        {
+            carController.aiThrottleInput = actionThrottle;
+            carController.aiSteeringInput = actionSteering;
+            carController.aiHandbrakeInput = actionHandbrake > 0f;
+        }
+
+        // Reward calculation based on target spot
+        if (currentTargetSpot != null)
+        {
+            float distanceToTarget = Vector3.Distance(transform.position, currentTargetSpot.position);
+
+            // Small continuous penalty to encourage faster parking
+            if (MaxStep > 0)
+            {
+                AddReward(-1f / MaxStep);
+            }
+
+            // --- POTENTIAL-BASED REWARD SHAPING ---
+            // Reward for moving closer to the target (positive if we moved closer, negative if we moved further away)
+            float distanceDelta = lastDistanceToTarget - distanceToTarget;
+            AddReward(distanceDelta * 0.1f); // e.g. moving 1 meter closer gives +0.1
+
+            // --- VELOCITY VECTOR MATCHING ---
+            // Explicitly reward the car for pointing its velocity directly at the target
+            if (carRigidbody.velocity.magnitude > 0.1f) // Only calculate if actually moving
+            {
+                Vector3 directionToTarget = (currentTargetSpot.position - transform.position).normalized;
+                float velocityAlignment = Vector3.Dot(carRigidbody.velocity.normalized, directionToTarget);
+                
+                // velocityAlignment is 1.0 if driving perfectly straight at target, -1.0 if driving perfectly away
+                AddReward(velocityAlignment * 0.005f);
+            }
+
+            // Save the current values for the next step calculation
+            lastDistanceToTarget = distanceToTarget;
+
+            // Success Condition: The car is fully inside the parking spot and stopped
+            // We check only distance (< 1.5m) and velocity (< 0.5m/s).
+            if (distanceToTarget < 0.5f && carRigidbody.velocity.magnitude < 5f)
+            {
+                Debug.Log("Successfully Parked! Distance: " + distanceToTarget);
+                AddReward(10f);
+                EndEpisode();
+            }
+        }
+    }
+
+    public override void Heuristic(in ActionBuffers actionsOut)
+    {
+        var continuousActionsOut = actionsOut.ContinuousActions;
+        
+        continuousActionsOut[0] = 0f; // Throttle
+        continuousActionsOut[1] = 0f; // Steering
+        continuousActionsOut[2] = 0f; // Handbrake
+
+        if (Input.GetKey(KeyCode.W))
+            continuousActionsOut[0] = 1f;
+        else if (Input.GetKey(KeyCode.S))
+            continuousActionsOut[0] = -1f;
+
+        if (Input.GetKey(KeyCode.D))
+            continuousActionsOut[1] = 1f;
+        else if (Input.GetKey(KeyCode.A))
+            continuousActionsOut[1] = -1f;
+
+        if (Input.GetKey(KeyCode.Space))
+            continuousActionsOut[2] = 1f;
+    }
+
+    private void OnCollisionEnter(Collision collision)
+    {
+        if (collision.collider.CompareTag("Wall") || collision.collider.CompareTag("Parked Cars"))
+        {
+            AddReward(-5f);
+            EndEpisode();
+        }
+    }
+}
