@@ -24,6 +24,7 @@ public class PrometeoAgent : Agent
     private Transform currentTargetSpot;
     private float lastDistanceToTarget;
     private float lastAngleToTarget;
+    private float lastSteering;
 
     [Header("Environment")]
     private Vector3 startingPosition = new Vector3(6f, 0.5351701f, 4f);
@@ -133,6 +134,11 @@ public class PrometeoAgent : Agent
         float actionSteering = continuousActions[1]; // -1 to 1
         float actionHandbrake = continuousActions[2]; // -1 to 1, we map to bool
 
+        // --- STEERING SMOOTHNESS PENALTY ---
+        float steeringChange = Mathf.Abs(actionSteering - lastSteering);
+        AddReward(-steeringChange * 0.001f);
+        lastSteering = actionSteering;
+
         // Pass actions to the car controller
         if (carController != null)
         {
@@ -162,23 +168,29 @@ public class PrometeoAgent : Agent
             float distanceReward = currentPotential - lastPotential;
             AddReward(distanceReward);
 
-            // --- VELOCITY VECTOR MATCHING ---
-            // Explicitly reward the car for pointing its velocity directly at the target
-            if (carRigidbody.velocity.magnitude > 0.1f) // Only calculate if actually moving
-            {
-                Vector3 directionToTarget = (currentTargetSpot.position - transform.position).normalized;
-                float velocityAlignment = Vector3.Dot(carRigidbody.velocity.normalized, directionToTarget);
-                
-                // velocityAlignment is 1.0 if driving perfectly straight at target, -1.0 if driving perfectly away
-                AddReward(velocityAlignment * 0.005f);
-            }
+            // --- APPROACH SPEED REWARD ---
+            // Reward the rate of distance reduction. This encourages driving towards the target 
+            // whether forwards or in reverse.
+            float approachSpeed = lastDistanceToTarget - distanceToTarget;
+            AddReward(approachSpeed * 1.0f);
 
             // --- ANGLE REWARD SHAPING ---
             // Only reward for aligning the angle if the car is relatively close to the spot
             if (distanceToTarget < 5.0f)
             {
-                float angleDelta = lastAngleToTarget - angleToTarget;
-                AddReward(angleDelta * 0.005f); // Reward for aligning better
+                // Find the closest alignment (0 degrees or 180 degrees) for bidirectional parking
+                float currentMinAngle = Mathf.Min(angleToTarget, 180f - angleToTarget);
+                float lastMinAngle = Mathf.Min(lastAngleToTarget, 180f - lastAngleToTarget);
+                
+                float angleDelta = lastMinAngle - currentMinAngle;
+                AddReward(angleDelta * 0.005f); 
+                
+                // --- SLOW AND STEADY ZONE ---
+                // Penalize going too fast when close to the target to encourage a controlled stop
+                if (carRigidbody.velocity.magnitude > 2.0f)
+                {
+                    AddReward(-0.005f);
+                }
             }
 
             // Save the current values for the next step calculation
@@ -187,7 +199,7 @@ public class PrometeoAgent : Agent
 
             // Success Condition: The car is fully inside the parking spot, facing correctly, and stopped
             bool isFacingRightWay = angleToTarget < 15f || angleToTarget > 165f;
-            if (distanceToTarget < 0.5f && isFacingRightWay && carRigidbody.velocity.magnitude < 5f)
+            if (distanceToTarget < 1.5f && isFacingRightWay && carRigidbody.velocity.magnitude < 5f)
             {
                 Debug.Log("Successfully Parked! Distance: " + distanceToTarget);
                 AddReward(10f);

@@ -362,8 +362,12 @@ PrefabInstance:
       value: 0
       objectReference: {fileID: 0}
     - target: {fileID: 3643283548859721193, guid: cd418787b9bb8514585ec1da2e48a72d, type: 3}
+      propertyPath: m_Model
+      value: 
+      objectReference: {fileID: 5022602860645237092, guid: 8e968ea00ffc31a428322895b82380fd, type: 3}
+    - target: {fileID: 3643283548859721193, guid: cd418787b9bb8514585ec1da2e48a72d, type: 3}
       propertyPath: m_BehaviorType
-      value: 1
+      value: 0
       objectReference: {fileID: 0}
     - target: {fileID: 3969048328814105095, guid: cd418787b9bb8514585ec1da2e48a72d, type: 3}
       propertyPath: m_ProvidesContacts
