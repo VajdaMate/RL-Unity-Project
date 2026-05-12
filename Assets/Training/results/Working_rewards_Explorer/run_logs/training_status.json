@@ -1,0 +1,65 @@
+{
+    "ParkAdvanced": {
+        "checkpoints": [
+            {
+                "steps": 499936,
+                "file_path": "results\\Working_rewards_Explorer\\ParkAdvanced\\ParkAdvanced-499936.onnx",
+                "reward": 10.495106784346836,
+                "creation_time": 1778504634.2426884,
+                "auxillary_file_paths": [
+                    "results\\Working_rewards_Explorer\\ParkAdvanced\\ParkAdvanced-499936.pt"
+                ]
+            },
+            {
+                "steps": 999975,
+                "file_path": "results\\Working_rewards_Explorer\\ParkAdvanced\\ParkAdvanced-999975.onnx",
+                "reward": 15.015882774230537,
+                "creation_time": 1778505486.1162903,
+                "auxillary_file_paths": [
+                    "results\\Working_rewards_Explorer\\ParkAdvanced\\ParkAdvanced-999975.pt"
+                ]
+            },
+            {
+                "steps": 1499966,
+                "file_path": "results\\Working_rewards_Explorer\\ParkAdvanced\\ParkAdvanced-1499966.onnx",
+                "reward": 17.767825889176336,
+                "creation_time": 1778506354.686822,
+                "auxillary_file_paths": [
+                    "results\\Working_rewards_Explorer\\ParkAdvanced\\ParkAdvanced-1499966.pt"
+                ]
+            },
+            {
+                "steps": 1999959,
+                "file_path": "results\\Working_rewards_Explorer\\ParkAdvanced\\ParkAdvanced-1999959.onnx",
+                "reward": 19.047671194790173,
+                "creation_time": 1778507213.7709837,
+                "auxillary_file_paths": [
+                    "results\\Working_rewards_Explorer\\ParkAdvanced\\ParkAdvanced-1999959.pt"
+                ]
+            },
+            {
+                "steps": 2238342,
+                "file_path": "results\\Working_rewards_Explorer\\ParkAdvanced\\ParkAdvanced-2238342.onnx",
+                "reward": 19.538335756093513,
+                "creation_time": 1778507625.6096995,
+                "auxillary_file_paths": [
+                    "results\\Working_rewards_Explorer\\ParkAdvanced\\ParkAdvanced-2238342.pt"
+                ]
+            }
+        ],
+        "final_checkpoint": {
+            "steps": 2238342,
+            "file_path": "results\\Working_rewards_Explorer\\ParkAdvanced.onnx",
+            "reward": 19.538335756093513,
+            "creation_time": 1778507625.6096995,
+            "auxillary_file_paths": [
+                "results\\Working_rewards_Explorer\\ParkAdvanced\\ParkAdvanced-2238342.pt"
+            ]
+        }
+    },
+    "metadata": {
+        "stats_format_version": "0.3.0",
+        "mlagents_version": "0.28.0",
+        "torch_version": "1.7.1+cu110"
+    }
+}
